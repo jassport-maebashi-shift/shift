@@ -41,6 +41,10 @@
   .tabs { display: flex; gap: 20px; }
   .tabs button { border: 0; background: none; color: var(--muted); font-size: 15px; padding: 0 0 8px; border-bottom: 2px solid transparent; cursor: pointer; }
   .tabs button[aria-selected="true"] { color: var(--blue); border-bottom-color: var(--blue); font-weight: 700; }
+  /* 受付中の印：希望を受け付けている間は、ずっと「シフト希望」の右に赤い丸の「!」を出す（利用者の指定 2026-12-11） */
+  .bang { display: inline-block; width: 17px; height: 17px; margin-left: 4px; border-radius: 50%; background: #D3342A; color: #fff;
+    font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; vertical-align: 1px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .view { flex: 1; display: flex; flex-direction: column; }
   .top { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
   .body { flex: 1; padding: 12px 16px 16px; display: grid; gap: 12px; align-content: start; }
@@ -111,14 +115,17 @@
   .sbtn { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 14px; cursor: pointer; }
   .sbtn:disabled { opacity: .4; cursor: default; }
   .list { display: grid; gap: 0; border-top: 1px solid var(--line); }
-  .list div { display: grid; grid-template-columns: 76px 52px 1fr; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  /* 日付と曜日は1行（「12/18（木）」が折り返さない幅）。記号と時刻はその右（利用者の指定 2026-12-11） */
+  .list > div { display: grid; grid-template-columns: 112px 60px 1fr; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .list .dt { white-space: nowrap; }
   .list .sat { color: var(--blue); }
   .list .sun { color: var(--red); }
   .list .today { background: var(--blue-soft); }
   /* 一緒に入る人：その日に勤務の時間が重なる人の氏名と、重なる時刻（利用者の指定 2026-12-08） */
+  /* 日ごとに閉じておき、「一緒に入る人」を押すと開く（利用者の指定 2026-12-11） */
+  .wbtn { grid-column: 2 / -1; justify-self: start; border: 0; background: none; padding: 4px 0; color: var(--blue); font-size: 14px; cursor: pointer; text-align: left; }
   .with { grid-column: 2 / -1; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
   .with li { display: flex; gap: 12px; }
-  .with .cap { font-size: 13px; }
   .done { text-align: center; display: grid; gap: 8px; padding: 48px 0 8px; }
   .done .big { font-size: 24px; font-weight: 700; }
   .center { padding: 40px 16px; text-align: center; color: var(--muted); }
@@ -142,8 +149,8 @@
       <span class="acct"><span class="acct-name" id="acct-name"></span><button type="button" class="out" id="logout">ログアウト</button></span>
     </div>
     <div class="tabs" role="tablist" id="tabs">
-      <button type="button" role="tab" id="tab-req" aria-selected="true">シフト希望</button>
-      <button type="button" role="tab" id="tab-mine" aria-selected="false">自分のシフト</button>
+      <button type="button" role="tab" id="tab-mine" aria-selected="true">ホーム</button>
+      <button type="button" role="tab" id="tab-req" aria-selected="false">シフト希望<span class="bang" id="req-bang" aria-hidden="true" hidden>!</span><span class="vh" id="req-open" hidden>（受付中）</span></button>
     </div>
   </div>
   <div class="ptr" id="ptr" aria-hidden="true"><i></i></div>
@@ -154,7 +161,7 @@
 <script>
 (function () {
   // 公開用のページを作るとき（tools/build_page.js）に入る：{api: 窓口の URL, clientId: 「Google でログイン」の ID, build: 版の印}
-  var SITE = {"api":"https://script.google.com/macros/s/AKfycbzUKeKa7LK6K7PGv6wY3FeiGp5j7q-9Jy4FPx7teOGvtJOv8C7c4ENGS9Zs1vZj6X1C/exec","clientId":"296951819519-3pefj3k6ubcm2hdsd9gmgbq5t03ohqqr.apps.googleusercontent.com","build":"406b62e983a9"};
+  var SITE = {"api":"https://script.google.com/macros/s/AKfycbzUKeKa7LK6K7PGv6wY3FeiGp5j7q-9Jy4FPx7teOGvtJOv8C7c4ENGS9Zs1vZj6X1C/exec","clientId":"296951819519-3pefj3k6ubcm2hdsd9gmgbq5t03ohqqr.apps.googleusercontent.com","build":"eab8d97ec636"};
   // この端末でログインした結果：{email, exp, sig}（3か月）。まだなら null
   var LOGIN_KEY = 'shift-login';
   var data = loadLogin();
@@ -163,7 +170,8 @@
   var WD = ['日', '月', '火', '水', '木', '金', '土'];
   var view = document.getElementById('view');
   var sheet = document.getElementById('sheet'), shade = document.getElementById('shade');
-  var state = { home: null, tab: 'req', cur: 0, vals: [], note: '', step: 'list', shifts: {}, mi: -1, hideSent: {} };
+  // tab は開いたときにホーム（自分のシフト）。openWith は「一緒に入る人」を開いた日（'YYYYMM-日'）
+  var state = { home: null, tab: 'mine', cur: 0, vals: [], note: '', step: 'list', shifts: {}, mi: -1, hideSent: {}, openWith: {} };
   setSiteName('シフト');
 
   // ---------------------------------------------------------------- 共通
@@ -309,7 +317,7 @@
             '<dt>希望の勤務時間</dt><dd class="total">' + c.hours.toFixed(1) + ' 時間</dd></dl></div>';
     html += '<div class="body">';
     if (h.shiftMonths.indexOf(String(conf.month)) >= 0) {
-      html += '<div class="msg">この月のシフトは公開されています。「自分のシフト」で見られます。</div>';
+      html += '<div class="msg">この月のシフトは公開されています。「ホーム」で見られます。</div>';
     }
     if (o.sent && !state.hideSent[conf.month]) {
       html += '<div class="msg closable"><span>' + esc(o.sent.at) + ' に送信済みです。変更して送り直せます。</span>' +
@@ -464,12 +472,9 @@
     if (state.mi < 0) state.mi = months.length - 1;
     var key = months[state.mi], s = state.shifts[key];
     if (!s) {
+      if (shiftErr[key]) { showError(shiftErr[key]); return; }
       view.innerHTML = '<div class="center">読み込んでいます…</div>';
-      api('shift', { month: key }).then(function (r) {
-        if (!r.ok) throw new Error(r.message);
-        state.shifts[key] = r.shift;
-        if (state.tab === 'mine') renderMine();
-      }).catch(function (e) { showError(e.message || '読み込めませんでした。開き直してください。'); });
+      fetchShift(key, shiftGen);   // 先に読んでいない古い月（読んでいる途中なら、待つだけ）
       return;
     }
     var byDay = {};
@@ -487,17 +492,73 @@
     html += '<div class="list">' + s.days.filter(function (x) { return x.time; }).map(function (x) {
       var cls = dayClass(s, x.d), withList = '';
       if (x.with && x.with.length) {
-        withList = '<ul class="with"><li class="cap">一緒に入る人</li>' + x.with.map(function (w) {
-          return '<li><span>' + esc(w.name) + '</span><span>' + esc(w.time) + '</span></li>';
-        }).join('') + '</ul>';
+        var id = s.month + '-' + x.d, open = !!state.openWith[id];
+        withList = '<button type="button" class="wbtn" data-with="' + id + '" aria-expanded="' + open + '" aria-controls="with-' + id + '">' +
+                   '一緒に入る人（' + x.with.length + '人）</button>';
+        if (open) {
+          withList += '<ul class="with" id="with-' + id + '">' + x.with.map(function (w) {
+            return '<li><span>' + esc(w.name) + '</span><span>' + esc(w.time) + '</span></li>';
+          }).join('') + '</ul>';
+        }
       }
-      return '<div' + (x.d === today ? ' class="today" aria-current="date"' : '') + '><span class="' + cls + '">' + monthNum(s.month) + '/' + x.d +
+      return '<div' + (x.d === today ? ' class="today" aria-current="date"' : '') + '><span class="dt ' + cls + '">' + monthNum(s.month) + '/' + x.d +
              '（' + WD[wdOf(s, x.d)] + '）' + (x.d === today ? '<span class="now">今日</span>' : '') + '</span><b>' + esc(x.code) + '</b><span>' +
              esc(x.time) + '</span>' + withList + '</div>';
     }).join('') + '</div></div>';
     view.innerHTML = html;
     document.getElementById('prev').onclick = function () { state.mi--; renderMine(); };
     document.getElementById('next').onclick = function () { state.mi++; renderMine(); };
+    each(view.querySelectorAll('[data-with]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-with'), had = document.activeElement === b;
+        state.openWith[id] = !state.openWith[id];
+        keepScroll(renderMine);
+        var again = view.querySelector('[data-with="' + id + '"]');
+        if (again && had) again.focus();   // キーボードで押したときだけ、同じボタンに戻す（指で押したときに枠を出さない）
+      };
+    });
+  }
+
+  // 公開された月のシフトの読み込み（ページを開いたときに、タブを開く前から読んでおく。利用者の指定 2026-12-11）
+  var SHIFT_AHEAD = 3;   // 先に読んでおく月の数（新しい方から）。それより古い月は、開いたときに読む
+  var shiftGen = 0;      // 読み直すたびに増やす（古い読み込みの答えを捨てるため）
+  var shiftErr = {};     // 読めなかった月 → 知らせの文
+  var shiftBusy = {};    // 読んでいる途中の月
+
+  /** 公開された月のシフトを読んでおく。見る月を先に読み、新しい方からほかの月も読む。
+   * 読み直しのときは、新しい中身が届くまで前の中身を出しておく（画面を「読み込んでいます」にしない） */
+  function loadShifts(months) {
+    var keep = {};
+    months.forEach(function (k) { if (state.shifts[k]) keep[k] = state.shifts[k]; });
+    state.shifts = keep;
+    shiftErr = {};
+    shiftBusy = {};
+    var gen = ++shiftGen;
+    if (!months.length) return;
+    var first = months[state.mi >= 0 ? state.mi : months.length - 1];
+    fetchShift(first, gen).then(function () {
+      months.slice(-SHIFT_AHEAD).forEach(function (k) { if (k !== first) fetchShift(k, gen); });
+    });
+  }
+
+  /** 1か月分のシフトを読む。届いたとき、その月を見ていれば画面を作り直す */
+  function fetchShift(key, gen) {
+    if (shiftBusy[key]) return shiftBusy[key];
+    var p = api('shift', { month: key }).then(function (r) {
+      if (!r.ok) throw new Error(r.message || '');
+      if (gen !== shiftGen) return;
+      state.shifts[key] = r.shift;
+      delete shiftErr[key];
+    }).catch(function (e) {
+      if (gen !== shiftGen || state.shifts[key]) return;   // 前の中身があれば、そのまま出しておく
+      shiftErr[key] = e.message && e.message !== 'Failed to fetch' ? e.message : '読み込めませんでした。電波の届く所で、開き直してください。';
+    }).then(function () {
+      if (gen !== shiftGen) return;
+      delete shiftBusy[key];
+      if (state.tab === 'mine' && state.home && state.home.shiftMonths[state.mi < 0 ? state.home.shiftMonths.length - 1 : state.mi] === key) keepScroll(renderMine);
+    });
+    shiftBusy[key] = p;
+    return p;
   }
 
   // ---------------------------------------------------------------- ログイン（Google でログイン）
@@ -551,6 +612,9 @@
     if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
     state.home = null;
     state.shifts = {};
+    state.openWith = {};
+    state.mi = -1;
+    shiftGen++;   // 読んでいる途中の答えは捨てる
     renderLogin('');
   }
   document.getElementById('logout').onclick = logout;
@@ -594,7 +658,7 @@
     if (r.site) setSiteName(r.site);
     document.getElementById('acct-name').textContent = r.name || '';
     state.home = r;
-    state.shifts = {};
+    showOpenMark(r);
     var i = r.open.length - 1;
     for (var k = 0; k < r.open.length; k++) if (r.open[k].config.month === keepMonth) i = k;
     if (i >= 0) {
@@ -602,7 +666,15 @@
       if (keepInput && r.open[i].config.month === keepMonth) { state.vals = vals; state.note = note; state.step = step; }
     }
     if (state.mi >= r.shiftMonths.length) state.mi = -1;
+    loadShifts(r.shiftMonths);
     render();
+  }
+
+  /** 受付中の月があれば、「シフト希望」のタブに赤い「!」を出す（見たあとも、締め切るまで出しておく） */
+  function showOpenMark(r) {
+    var open = r.open.some(function (o) { return o.config.open; });
+    document.getElementById('req-bang').hidden = !open;
+    document.getElementById('req-open').hidden = !open;
   }
 
   // ---------------------------------------------------------------- 引っぱって読み直す（利用者の指定 2026-11-20）
