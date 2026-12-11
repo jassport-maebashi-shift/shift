@@ -116,16 +116,21 @@
   .sbtn:disabled { opacity: .4; cursor: default; }
   .list { display: grid; gap: 0; border-top: 1px solid var(--line); }
   /* 日付と曜日は1行（「12/18（木）」が折り返さない幅）。記号と時刻はその右（利用者の指定 2026-12-11） */
-  .list > div { display: grid; grid-template-columns: 112px 60px 1fr; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-  .list .dt { white-space: nowrap; }
+  /* 右端の欄は、一緒に入る人を開け閉めする矢印（利用者の指定 2026-12-11） */
+  .list > div { display: grid; grid-template-columns: 106px 48px 1fr 28px; gap: 6px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .list > div.fold { cursor: pointer; }
+  .list .dt, .list .tm { white-space: nowrap; }
   .list .sat { color: var(--blue); }
   .list .sun { color: var(--red); }
   .list .today { background: var(--blue-soft); }
   /* 一緒に入る人：その日に勤務の時間が重なる人の氏名と、重なる時刻（利用者の指定 2026-12-08） */
-  /* 日ごとに閉じておき、「一緒に入る人」を押すと開く（利用者の指定 2026-12-11） */
-  .wbtn { grid-column: 2 / -1; justify-self: start; border: 0; background: none; padding: 4px 0; color: var(--blue); font-size: 14px; cursor: pointer; text-align: left; }
+  /* 日ごとに閉じておき、行の右の下向きの矢印（または行）を押すと開く。開くと矢印が上を向く（利用者の指定 2026-12-11） */
+  .chev { width: 28px; height: 28px; border: 0; padding: 0; background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .chev::before { content: ''; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
+  .chev[aria-expanded="true"]::before { transform: translateY(2px) rotate(225deg); }
   .with { grid-column: 2 / -1; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
   .with li { display: flex; gap: 12px; }
+  .with .cap { font-size: 13px; }
   .done { text-align: center; display: grid; gap: 8px; padding: 48px 0 8px; }
   .done .big { font-size: 24px; font-weight: 700; }
   .center { padding: 40px 16px; text-align: center; color: var(--muted); }
@@ -161,9 +166,12 @@
 <script>
 (function () {
   // 公開用のページを作るとき（tools/build_page.js）に入る：{api: 窓口の URL, clientId: 「Google でログイン」の ID, build: 版の印}
-  var SITE = {"api":"https://script.google.com/macros/s/AKfycby20RC_5qiIX5P3WG0hwDNPlnQbISsTWwGo229rmICwwxlAzcpVs1Ma42S-OMfQCeby/exec","clientId":"296951819519-3pefj3k6ubcm2hdsd9gmgbq5t03ohqqr.apps.googleusercontent.com","build":"e40d1c275440"};
+  var SITE = {"api":"https://script.google.com/macros/s/AKfycby20RC_5qiIX5P3WG0hwDNPlnQbISsTWwGo229rmICwwxlAzcpVs1Ma42S-OMfQCeby/exec","clientId":"296951819519-3pefj3k6ubcm2hdsd9gmgbq5t03ohqqr.apps.googleusercontent.com","build":"b975026724a6"};
   // この端末でログインした結果：{email, exp, sig}（3か月）。まだなら null
-  var LOGIN_KEY = 'shift-login';
+  // 本番（/shift/）とテスト（/shift/test/）は同じサイトの中なので、覚える場所を窓口ごとに分ける
+  // （同じ名前だと、片方でログインするともう片方のログインが上書きされ、「期限が切れました」になっていた。2026-12-11）
+  var LOGIN_KEY = 'shift-login:' + SITE.api;
+  var OLD_LOGIN_KEY = 'shift-login';   // 2026-12-11 までの名前。初めの1回だけ読み、新しい名前で覚え直す
   var data = loadLogin();
   var siteBar = document.getElementById('site-bar');
   var siteTitle = 'シフト';   // 店の名前（窓口から読む）
@@ -203,8 +211,13 @@
   /** この端末で覚えている本人の確認を読む（期限切れ・読めないときは null） */
   function loadLogin() {
     try {
-      var o = JSON.parse(localStorage.getItem(LOGIN_KEY) || 'null');
-      if (o && o.email && o.sig && Number(o.exp) > Date.now() + 60000) return o;
+      var s = localStorage.getItem(LOGIN_KEY), old = !s;
+      if (old) s = localStorage.getItem(OLD_LOGIN_KEY);
+      var o = JSON.parse(s || 'null');
+      if (o && o.email && o.sig && Number(o.exp) > Date.now() + 60000) {
+        if (old) localStorage.setItem(LOGIN_KEY, s);   // 前の名前の分は、もう片方のページのために残しておく
+        return o;
+      }
     } catch (e) { /* 保存できない端末では、開くたびに確認する */ }
     return null;
   }
@@ -212,8 +225,15 @@
   /** 本人の確認を覚える */
   function saveLogin(o) { data = o; try { localStorage.setItem(LOGIN_KEY, JSON.stringify(o)); } catch (e) { /* 覚えられなくても、この画面の間は使える */ } }
 
-  /** 本人の確認を忘れる */
-  function clearLogin() { data = null; try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* 何もしない */ } }
+  /** 本人の確認を忘れる（前の名前で覚えていた分も、同じものなら消す。もう片方のページの分は残す） */
+  function clearLogin() {
+    try {
+      var s = localStorage.getItem(LOGIN_KEY);
+      if (s && localStorage.getItem(OLD_LOGIN_KEY) === s) localStorage.removeItem(OLD_LOGIN_KEY);
+      localStorage.removeItem(LOGIN_KEY);
+    } catch (e) { /* 何もしない */ }
+    data = null;
+  }
 
   /** 1日の曜日（0＝日曜 … 6＝土曜） */
   function wdOf(conf, d) { return (conf.lead + d - 1) % 7; }
@@ -481,8 +501,10 @@
     s.days.forEach(function (x) { byDay[x.d] = x; });
     var html = '<div class="top"><div class="mnav"><button class="sbtn" type="button" id="prev"' + (state.mi === 0 ? ' disabled' : '') + '>前の月</button>' +
       '<h2>' + esc(s.title) + '</h2><button class="sbtn" type="button" id="next"' + (state.mi === months.length - 1 ? ' disabled' : '') + '>次の月</button></div>' +
-      '<div class="sub">' + (s.fixedAt ? esc(s.fixedAt) + ' 確定　' : '') + (s.changedAt ? esc(s.changedAt) + ' 変更　' : '') +
-      todayText() + '</div></div><div class="body">';
+      // 2段目は確定と変更の日だけ（今日の日付は出さない。今日は暦と一覧の印で分かる。利用者の指定 2026-12-11）
+      ((s.fixedAt || s.changedAt) ? '<div class="sub">' + (s.fixedAt ? esc(s.fixedAt) + ' 確定' : '') +
+        (s.fixedAt && s.changedAt ? '　' : '') + (s.changedAt ? esc(s.changedAt) + ' 変更' : '') + '</div>' : '') +
+      '</div><div class="body">';
     if (!s.days.some(function (x) { return x.time; })) html += '<div class="msg">この月は、勤務の日がありません。</div>';
     html += calendar(s, function (d) { return { text: byDay[d] ? byDay[d].code : '', cls: dayClass(s, d) }; });
     html += '<dl class="stats"><dt>出勤</dt><dd>' + (Number(s.work) || 0) + '日</dd><dt>勤務時間</dt><dd>' + Number(s.hours).toFixed(1) + ' 時間</dd>' +
@@ -490,30 +512,30 @@
             '<dt>給与の見込み</dt><dd class="total">' + (s.pay > 0 ? '約 ' + (Math.round(s.pay / 1000) * 1000).toLocaleString('ja-JP') + ' 円' : '―') + '</dd></dl>';
     var today = todayIn(s);
     html += '<div class="list">' + s.days.filter(function (x) { return x.time; }).map(function (x) {
-      var cls = dayClass(s, x.d), withList = '';
-      if (x.with && x.with.length) {
-        var id = s.month + '-' + x.d, open = !!state.openWith[id];
-        withList = '<button type="button" class="wbtn" data-with="' + id + '" aria-expanded="' + open + '" aria-controls="with-' + id + '">' +
-                   '一緒に入る人（' + x.with.length + '人）</button>';
-        if (open) {
-          withList += '<ul class="with" id="with-' + id + '">' + x.with.map(function (w) {
-            return '<li><span>' + esc(w.name) + '</span><span>' + esc(w.time) + '</span></li>';
-          }).join('') + '</ul>';
-        }
+      var cls = dayClass(s, x.d), id = s.month + '-' + x.d, has = !!(x.with && x.with.length), open = has && !!state.openWith[id];
+      var row = '<div class="' + (x.d === today ? 'today' : '') + (has ? ' fold' : '') + '"' + (x.d === today ? ' aria-current="date"' : '') +
+                (has ? ' data-with="' + id + '"' : '') + '><span class="dt ' + cls + '">' + monthNum(s.month) + '/' + x.d +
+                '（' + WD[wdOf(s, x.d)] + '）' + (x.d === today ? '<span class="now">今日</span>' : '') + '</span><b>' + esc(x.code) + '</b>' +
+                '<span class="tm">' + esc(x.time) + '</span>';
+      // 一緒に入る人がいる日だけ、右端に下向きの矢印。開くと上向きになり、その下に氏名と重なる時刻を出す
+      row += has ? '<button type="button" class="chev" aria-expanded="' + open + '" aria-controls="with-' + id + '" aria-label="一緒に入る人"></button>' : '<span></span>';
+      if (open) {
+        row += '<ul class="with" id="with-' + id + '"><li class="cap">一緒に入る人</li>' + x.with.map(function (w) {
+          return '<li><span>' + esc(w.name) + '</span><span>' + esc(w.time) + '</span></li>';
+        }).join('') + '</ul>';
       }
-      return '<div' + (x.d === today ? ' class="today" aria-current="date"' : '') + '><span class="dt ' + cls + '">' + monthNum(s.month) + '/' + x.d +
-             '（' + WD[wdOf(s, x.d)] + '）' + (x.d === today ? '<span class="now">今日</span>' : '') + '</span><b>' + esc(x.code) + '</b><span>' +
-             esc(x.time) + '</span>' + withList + '</div>';
+      return row + '</div>';
     }).join('') + '</div></div>';
     view.innerHTML = html;
     document.getElementById('prev').onclick = function () { state.mi--; renderMine(); };
     document.getElementById('next').onclick = function () { state.mi++; renderMine(); };
-    each(view.querySelectorAll('[data-with]'), function (b) {
-      b.onclick = function () {
-        var id = b.getAttribute('data-with'), had = document.activeElement === b;
+    // 行のどこを押しても開け閉めする（矢印のボタンを押したときも、ここに届く）
+    each(view.querySelectorAll('[data-with]'), function (r) {
+      r.onclick = function () {
+        var id = r.getAttribute('data-with'), had = document.activeElement === r.querySelector('.chev');
         state.openWith[id] = !state.openWith[id];
         keepScroll(renderMine);
-        var again = view.querySelector('[data-with="' + id + '"]');
+        var again = view.querySelector('[data-with="' + id + '"] .chev');
         if (again && had) again.focus();   // キーボードで押したときだけ、同じボタンに戻す（指で押したときに枠を出さない）
       };
     });
@@ -597,8 +619,8 @@
 
   /** Google でログインしたとき：窓口で確かめ、名簿にあればログインしたことを覚える */
   function onGoogleLogin(resp) {
-    var msg = document.getElementById('login-msg');
-    if (msg) msg.innerHTML = '<div class="msg">確かめています…</div>';
+    // Google のアカウントを選んだあとは、ふつうの読み込みの画面にする（「確かめています」は出さない。利用者の指定 2026-12-11）
+    view.innerHTML = '<div class="center">読み込んでいます…</div>';
     api('google_login', {}, { credential: resp.credential }).then(function (r) {
       if (!r.ok) { renderLogin(r.message); return; }
       saveLogin({ email: r.email, exp: r.exp, sig: r.sig });
