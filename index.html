@@ -91,21 +91,43 @@
   .links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
   .link { border: 0; background: none; padding: 6px 0; color: var(--blue); font-size: 15px; text-decoration: underline; cursor: pointer; }
   .field textarea { font: 16px var(--font); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); resize: vertical; }
-  .shade { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.3); z-index: 3; }
-  .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; max-width: 560px; margin: 0 auto; max-height: 80vh; overflow-y: auto;
-    background: var(--paper); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 14px 16px 20px; display: grid; gap: 8px; box-shadow: 0 -6px 20px rgba(0,0,0,.18); }
+  .shade { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.3); z-index: 3; touch-action: none; }
+  /* 日を押したときの板：日付と閉じるボタン・いまの入力・時刻の欄は動かさず、記号の一覧だけをスクロールする
+     （記号が30個ほどあり、全体を動かすと、閉じる所と消す所が画面の外に出る。利用者の指摘 2026-12-19） */
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; max-width: 560px; margin: 0 auto; max-height: 80vh; max-height: 88dvh; overflow: hidden;
+    background: var(--paper); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 8px 0 0; display: flex; flex-direction: column; box-shadow: 0 -6px 20px rgba(0,0,0,.18); outline: none; }
+  .sheet > * { flex: none; padding-left: 16px; padding-right: 16px; }
+  .shead { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 8px; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; align-content: start; }
+  .sheet .opts { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-top: 2px; padding-bottom: 20px; }
+  /* 横向きなど、高さの低い画面では、板の全体をスクロールする（日付と閉じるボタンは上に残す） */
+  @media (max-height: 480px) {
+    .sheet { overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
+    .sheet .opts { flex: none; overflow: visible; }
+    .shead { position: sticky; top: 0; z-index: 1; background: var(--paper); padding-top: 8px; }
+  }
   .sheet button { min-height: 48px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 16px; text-align: left;
-    padding: 0 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-variant-numeric: tabular-nums; }
+    padding: 0 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .sheet button.close { flex: none; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--grey-cell); justify-content: center; }
+  .close svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  /* いまの入力：入力のある日だけ、日付の下に中身と「取消」を出す。地の色は、一覧の入力した日と同じ。
+     閉じるボタンと押し間違えないように、枠に入れて離す */
+  .sheet .cur { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 16px 12px; padding: 8px 8px 8px 12px; border-radius: 6px; background: var(--blue-soft); }
+  .cur .cap { display: block; font-size: 13px; line-height: 1.3; color: var(--muted); }
+  .cur .val { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .sheet .cur button { flex: none; min-height: 44px; color: var(--red); font-size: 15px; padding: 0 18px; }
   .sheet button[aria-pressed="true"] { border: 2px solid var(--blue); background: var(--blue-soft); font-weight: 700; }
-  .sheet button .tm { font-size: 15px; color: var(--muted); font-weight: 400; }
+  .sheet button .tm { font-size: 14px; color: var(--muted); font-weight: 400; }
   /* 時刻の希望：始まりと終わりを選ぶ欄（記号の一覧の上。2026-12-18） */
-  .times { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .times { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: center; padding-top: 10px; padding-bottom: 12px; border-top: 1px solid var(--line); }
+  .sheet .cap2 { padding-top: 10px; padding-bottom: 6px; border-top: 1px solid var(--line); font-size: 15px; }
   .times .cap { grid-column: 1 / -1; font-size: 15px; }
   .times select { font: 16px var(--font); min-height: 48px; min-width: 0; width: 100%; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-variant-numeric: tabular-nums; }
   .times.on select { border: 2px solid var(--blue); background: var(--blue-soft); }
+  /* 始まりと終わりを選んだら、「決定」を青くして、押せば入ることを知らせる */
+  .times #t-ok { padding: 0 14px; }
+  .times #t-ok.ready { background: var(--blue); border-color: var(--blue); color: var(--paper); font-weight: 700; }
   .times .msg { grid-column: 1 / -1; }
-  .sheet button.plain { border: 0; color: var(--muted); justify-content: center; }
   .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
   .cal div { border: 1px solid var(--line); min-height: 46px; padding: 2px; display: grid; align-content: start; line-height: 1.3; }
   .cal .h { border: 0; min-height: auto; color: var(--muted); }
@@ -170,11 +192,11 @@
   <div class="view" id="view"><div class="center">読み込んでいます…</div></div>
 </div>
 <div class="shade" id="shade" hidden></div>
-<div class="sheet" id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" hidden></div>
 <script>
 (function () {
   // 公開用のページを作るとき（tools/build_page.js）に入る：{api: 窓口の URL, clientId: 「Google でログイン」の ID, build: 版の印}
-  var SITE = {"api":"https://script.google.com/macros/s/AKfycbzUKeKa7LK6K7PGv6wY3FeiGp5j7q-9Jy4FPx7teOGvtJOv8C7c4ENGS9Zs1vZj6X1C/exec","clientId":"296951819519-3pefj3k6ubcm2hdsd9gmgbq5t03ohqqr.apps.googleusercontent.com","build":"99232b6cb35a"};
+  var SITE = {"api":"https://script.google.com/macros/s/AKfycbzUKeKa7LK6K7PGv6wY3FeiGp5j7q-9Jy4FPx7teOGvtJOv8C7c4ENGS9Zs1vZj6X1C/exec","clientId":"296951819519-3pefj3k6ubcm2hdsd9gmgbq5t03ohqqr.apps.googleusercontent.com","build":"9503ca89163d"};
   // この端末でログインした結果：{email, exp, sig}（3か月）。まだなら null
   // 本番（/shift/）とテスト（/shift/test/）は同じサイトの中なので、覚える場所を窓口ごとに分ける
   // （同じ名前だと、片方でログインするともう片方のログインが上書きされ、「期限が切れました」になっていた。2026-12-11）
@@ -275,7 +297,16 @@
     view.innerHTML = '<div class="body"><div class="msg err">' + esc(text) + '</div></div>';
   }
 
-  function openSheet(html) { sheet.innerHTML = html; sheet.hidden = false; shade.hidden = false; var b = sheet.querySelector('.opts button') || sheet.querySelector('button'); if (b) b.focus(); }
+  /** 下から出る板を開く。閉じ方は3つ：右上のバツ、板の外を押す、Esc */
+  function openSheet(head, html) {
+    sheet.innerHTML = '<div class="shead"><h2 id="sheet-title">' + esc(head) + '</h2><button type="button" class="close" aria-label="閉じる">' +
+      '<svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15"/></svg></button></div>' + html;
+    sheet.hidden = false;
+    shade.hidden = false;
+    sheet.querySelector('.close').onclick = closeSheet;
+    sheet.scrollTop = 0;
+    sheet.focus({ preventScroll: true });
+  }
   function closeSheet() { sheet.hidden = true; shade.hidden = true; }
   shade.onclick = closeSheet;
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
@@ -442,27 +473,41 @@
     return html;
   }
 
-  /** 日を押したとき：時刻を選ぶ欄と、記号を選ぶ板を下から出す（記号が多いときは2列以上に並べる） */
+  /** 日を押したとき：いまの入力、時刻を選ぶ欄、記号の一覧を載せた板を下から出す（記号は2列以上に並べる） */
   function pickDay(d) {
     var conf = state.home.open[state.cur].config, cur = state.vals[d - 1];
-    var html = '<b>' + monthNum(conf.month) + '/' + d + '（' + WD[wdOf(conf, d)] + (conf.hol.indexOf(d) >= 0 ? '・祝' : '') + '）</b>';
-    var t = conf.times, own = choiceOf(conf, cur) || {};
+    var head = monthNum(conf.month) + '/' + d + '（' + WD[wdOf(conf, d)] + (conf.hol.indexOf(d) >= 0 ? '・祝' : '') + '）';
+    var html = '', t = conf.times, own = choiceOf(conf, cur) || {};
+    if (own.code) {
+      html += '<div class="cur"><div><span class="cap">いまの入力</span><span class="val">' + esc(own.start !== undefined ? own.time : (own.name + ' ' + own.time).trim()) +
+              '</span></div><button type="button" data-clear="1" aria-label="取消（いまの入力を消す）">取消</button></div>';
+    }
     if (t) {
       html += '<div class="times' + (own.start !== undefined ? ' on' : '') + '"><span class="cap">時刻を指定</span>' +
               '<select id="t-from" aria-label="始まりの時刻">' + timeOptions(t.from, t.to - t.step, t.step, own.start) + '</select><span>〜</span>' +
               '<select id="t-to" aria-label="終わりの時刻">' + timeOptions(t.from + t.step, t.to, t.step, own.end) + '</select>' +
-              '<button type="button" id="t-ok">決定</button><div class="msg err" id="t-msg" hidden></div></div>';
+              '<button type="button" id="t-ok">決定</button><div class="msg err" id="t-msg" hidden></div></div><div class="cap2">シフト記号から選ぶ</div>';
     }
     html += '<div class="opts">';
     conf.choices.forEach(function (ch, i) {
       html += '<button type="button" data-i="' + i + '" aria-pressed="' + (ch.code === cur) + '"><span>' + esc(ch.name) + '</span><span class="tm">' + esc(ch.time) + '</span></button>';
     });
-    html += '</div><button type="button" class="plain" data-clear="1">入力を消す</button>';
-    openSheet(html);
-    each(sheet.querySelectorAll('[data-i]'), function (b) {
-      b.onclick = function () { state.vals[d - 1] = conf.choices[+b.getAttribute('data-i')].code; closeSheet(); keepScroll(renderRequest); };
+    openSheet(head, html + '</div>');
+    /** 入れて（空なら未入力に戻して）閉じる */
+    function put(v) { state.vals[d - 1] = v; closeSheet(); keepScroll(renderRequest); }
+    var on = sheet.querySelector('.opts [aria-pressed="true"]');
+    if (on) {   // 選んである記号が、一覧の下の方でも見えるようにする
+      var box = sheet.querySelector('.opts');
+      box.scrollTop += on.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - on.offsetHeight) / 2;
+    }
+    each(sheet.querySelectorAll('[data-i]'), function (b) { b.onclick = function () { put(conf.choices[+b.getAttribute('data-i')].code); }; });
+    each(sheet.querySelectorAll('.times select'), function (b) {
+      b.onchange = function () {
+        var s = document.getElementById('t-from').value, e = document.getElementById('t-to').value;
+        document.getElementById('t-msg').hidden = true;
+        document.getElementById('t-ok').className = s !== '' && e !== '' && +s < +e ? 'ready' : '';
+      };
     });
-    each(sheet.querySelectorAll('.times select'), function (b) { b.onchange = function () { document.getElementById('t-msg').hidden = true; }; });
     if (t) document.getElementById('t-ok').onclick = function () {
       var s = document.getElementById('t-from').value, e = document.getElementById('t-to').value, msg = document.getElementById('t-msg');
       if (s === '' || e === '' || +s >= +e) {
@@ -470,11 +515,10 @@
         msg.hidden = false;
         return;
       }
-      state.vals[d - 1] = hm(+s) + '-' + hm(+e);
-      closeSheet();
-      keepScroll(renderRequest);
+      put(hm(+s) + '-' + hm(+e));
     };
-    sheet.querySelector('[data-clear]').onclick = function () { state.vals[d - 1] = ''; closeSheet(); keepScroll(renderRequest); };
+    var clear = sheet.querySelector('[data-clear]');
+    if (clear) clear.onclick = function () { put(''); };
   }
 
   /** 画面を作り直しても、見ていた位置を保つ */
